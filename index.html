@@ -1,0 +1,167 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Piano Lab — Interactive MIDI Learning</title>
+  <link rel="stylesheet" href="style.css" />
+  <script type="importmap">
+  {
+    "imports": {
+      "@tonejs/midi": "https://esm.sh/@tonejs/midi@2.0.28",
+      "three": "https://esm.sh/three@0.162.0"
+    }
+  }
+  </script>
+</head>
+<body>
+  <div class="game-shell">
+
+    <!-- ── Left sidebar: song & controls ─────────────────────────────── -->
+    <aside class="sidebar sidebar--left" aria-label="Lesson controls">
+      <header class="sidebar__brand">
+        <span class="header__logo" aria-hidden="true">♪</span>
+        <div>
+          <h1 class="header__title">Piano Lab</h1>
+        </div>
+      </header>
+
+      <section class="panel panel--compact" aria-labelledby="lesson-heading">
+        <h2 id="lesson-heading" class="panel__title">Song</h2>
+
+        <label class="field" for="lesson-select">
+          <span class="field__label">Exercise</span>
+          <select id="lesson-select" class="field__control"></select>
+        </label>
+
+        <p id="lesson-description" class="lesson-description"></p>
+
+        <div class="mode-toggle" role="group" aria-label="Practice mode">
+          <button id="mode-practice" class="mode-toggle__btn" type="button">Practice</button>
+          <button id="mode-learn" class="mode-toggle__btn mode-toggle__btn--active" type="button">Learn Song</button>
+        </div>
+
+        <div class="hand-toggle" role="group" aria-label="Hand isolation">
+          <button id="hand-both" class="hand-toggle__btn hand-toggle__btn--active" type="button">Both</button>
+          <button id="hand-left" class="hand-toggle__btn" type="button">Left</button>
+          <button id="hand-right" class="hand-toggle__btn" type="button">Right</button>
+        </div>
+        <p id="hand-status" class="hand-status"></p>
+        <p id="hand-path-status" class="hand-path-status"></p>
+
+        <div class="lesson-progress">
+          <div class="lesson-progress__header">
+            <span>Progress</span>
+            <span id="lesson-step-label">—</span>
+          </div>
+          <div class="progress-track" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0">
+            <div id="lesson-progress-bar" class="progress-track__fill"></div>
+          </div>
+        </div>
+
+        <div id="lesson-prompt" class="lesson-prompt lesson-prompt--compact" aria-live="assertive"></div>
+
+        <div class="lesson-controls">
+          <button id="btn-lesson-start" class="btn btn--ghost btn--sm" type="button">Start</button>
+          <button id="btn-lesson-reset" class="btn btn--ghost btn--sm" type="button">Reset</button>
+        </div>
+
+        <hr class="divider" />
+
+        <label class="field field--file" for="midi-upload">
+          <span class="field__label">Upload .mid</span>
+          <input id="midi-upload" class="field__file" type="file" accept=".mid,.midi,audio/midi" />
+        </label>
+        <p id="upload-status" class="upload-status"></p>
+      </section>
+
+      <div class="sidebar__midi">
+        <button id="btn-midi-connect" class="btn btn--primary btn--block" type="button">Connect MIDI</button>
+        <div class="midi-mini" aria-live="polite">
+          <span id="midi-status" class="status-pill status-pill--idle">—</span>
+          <span id="midi-device" class="midi-mini__device">—</span>
+        </div>
+      </div>
+    </aside>
+
+    <!-- ── Center stage: 3D piano + HUD ──────────────────────────────── -->
+    <main class="stage" aria-label="Piano stage">
+      <div class="stage__hud">
+        <div class="hud-status">
+          <span class="hud-status__item"><span class="hud-status__label">Note</span> <strong id="last-note">—</strong></span>
+          <span class="hud-status__item"><span class="hud-status__label">Vel</span> <strong id="last-velocity">—</strong></span>
+          <span id="keyboard-range-label" class="hud-status__range">C2 – C7</span>
+        </div>
+
+        <div class="note-queue note-queue--hud" aria-label="Upcoming notes">
+          <div class="note-queue__row note-queue__row--current">
+            <span class="note-queue__label">Current</span>
+            <div id="queue-current" class="note-queue__chips" aria-live="polite"></div>
+          </div>
+          <div class="note-queue__row">
+            <span class="note-queue__label">Next</span>
+            <div id="queue-next" class="note-queue__chips"></div>
+          </div>
+          <div class="note-queue__row">
+            <span class="note-queue__label">After</span>
+            <div id="queue-after" class="note-queue__chips"></div>
+          </div>
+        </div>
+
+        <p id="learn-feedback" class="learn-feedback learn-feedback--hud" aria-live="assertive"></p>
+      </div>
+
+      <div id="piano-3d-stage" class="piano-3d-stage"></div>
+    </main>
+
+    <!-- ── Right sidebar: stats ──────────────────────────────────────── -->
+    <aside class="sidebar sidebar--right" aria-label="Session stats">
+      <section class="panel panel--compact" aria-labelledby="stats-heading">
+        <h2 id="stats-heading" class="panel__title">Stats</h2>
+
+        <dl class="stats-grid stats-grid--sidebar">
+          <div class="stat">
+            <dt>Steps</dt>
+            <dd id="stat-steps">0 / 0</dd>
+          </div>
+          <div class="stat">
+            <dt>Done</dt>
+            <dd id="stat-completion">0%</dd>
+          </div>
+          <div class="stat">
+            <dt>First Try</dt>
+            <dd id="stat-first-try" class="stat__value--good">—</dd>
+          </div>
+          <div class="stat">
+            <dt>Streak</dt>
+            <dd id="stat-streak">0</dd>
+          </div>
+          <div class="stat stat--wide">
+            <dt>Mastery</dt>
+            <dd id="stat-mastery">0%</dd>
+          </div>
+          <div class="stat stat--wide">
+            <dt>State</dt>
+            <dd id="stat-state" class="stat__value--muted">idle</dd>
+          </div>
+        </dl>
+
+        <div class="legend">
+          <h3 class="panel__subtitle">Colors</h3>
+          <ul class="legend__list legend__list--compact">
+            <li><span class="swatch swatch--active"></span> Input</li>
+            <li><span class="swatch swatch--correct"></span> Matched</li>
+            <li><span class="swatch swatch--oct2"></span> C2–B2</li>
+            <li><span class="swatch swatch--oct3"></span> C3–B3</li>
+            <li><span class="swatch swatch--oct4"></span> C4–B4</li>
+            <li><span class="swatch swatch--oct5"></span> C5–B5</li>
+          </ul>
+        </div>
+      </section>
+    </aside>
+
+  </div>
+
+  <script type="module" src="js/app.js"></script>
+</body>
+</html>
